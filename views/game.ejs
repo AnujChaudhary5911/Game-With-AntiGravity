@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XO Battle — Room <%= roomId %></title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body class="game-page">
+
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+
+  <!-- Waiting Screen -->
+  <div class="screen" id="waitingScreen">
+    <div class="waiting-card">
+      <div class="pulse-ring"></div>
+      <div class="wait-icon">⏳</div>
+      <h2>Waiting for opponent...</h2>
+      <p class="wait-sub">Share this room code with your friend</p>
+      <div class="room-code-display" id="roomCodeDisplay">
+        <span id="roomCodeText"><%= roomId %></span>
+        <button class="copy-btn" id="copyBtn" title="Copy code">📋</button>
+      </div>
+      <p class="copy-hint" id="copyHint"></p>
+      <a href="/" class="btn btn-ghost mt-1">← Back to Lobby</a>
+    </div>
+  </div>
+
+  <!-- Game Screen -->
+  <div class="screen hidden" id="gameScreen">
+    <div class="game-wrapper">
+
+      <!-- Header -->
+      <div class="game-header">
+        <div class="room-badge">Room: <strong id="headerRoomId"><%= roomId %></strong></div>
+        <a href="/" class="btn btn-ghost-sm">✕ Leave</a>
+      </div>
+
+      <!-- Scoreboard -->
+      <div class="scoreboard">
+        <div class="score-card" id="scoreX">
+          <div class="score-name" id="nameX">X</div>
+          <div class="score-sym x-color">✕</div>
+          <div class="score-num" id="numX">0</div>
+        </div>
+        <div class="score-card draw-card">
+          <div class="score-name">Draw</div>
+          <div class="score-sym draw-color">—</div>
+          <div class="score-num" id="numDraw">0</div>
+        </div>
+        <div class="score-card" id="scoreO">
+          <div class="score-name" id="nameO">O</div>
+          <div class="score-sym o-color">◯</div>
+          <div class="score-num" id="numO">0</div>
+        </div>
+      </div>
+
+      <!-- Status Bar -->
+      <div class="status-bar" id="statusBar">
+        <div class="status-dot" id="statusDot"></div>
+        <span id="statusText">Connecting...</span>
+      </div>
+
+      <!-- Board -->
+      <div class="board" id="board">
+        <% for(let i = 0; i < 9; i++) { %>
+          <button class="cell" id="cell-<%= i %>" data-index="<%= i %>">
+            <span class="cell-content"></span>
+          </button>
+        <% } %>
+      </div>
+
+      <!-- Win line overlay -->
+      <canvas class="win-canvas" id="winCanvas"></canvas>
+
+      <!-- Result Modal -->
+      <div class="result-modal hidden" id="resultModal">
+        <div class="result-content">
+          <div class="result-emoji" id="resultEmoji"></div>
+          <h2 class="result-title" id="resultTitle"></h2>
+          <p class="result-sub" id="resultSub"></p>
+          <button class="btn btn-primary" id="rematchBtn">🔄 Play Again</button>
+          <a href="/" class="btn btn-ghost mt-05">Back to Lobby</a>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/game.js"></script>
+  <script>
+    // Pass EJS vars to JS
+    window.ROOM_ID = '<%= roomId %>';
+    window.PLAYER_NAME = new URLSearchParams(window.location.search).get('name') || 'Player';
+    initGame();
+  </script>
+</body>
+</html>

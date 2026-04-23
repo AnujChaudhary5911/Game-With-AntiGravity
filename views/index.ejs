@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XO Battle — Multiplayer Tic Tac Toe</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body class="lobby-page">
+
+  <!-- Floating background orbs -->
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+
+  <div class="lobby-container">
+    <div class="logo-area">
+      <div class="logo-icon">
+        <span class="x-sym">✕</span>
+        <span class="o-sym">◯</span>
+      </div>
+      <h1 class="game-title">XO Battle</h1>
+      <p class="game-subtitle">Multiplayer Tic Tac Toe — Play with a friend!</p>
+    </div>
+
+    <!-- Name input -->
+    <div class="card" id="nameCard">
+      <label class="input-label">Your Name</label>
+      <input type="text" id="playerNameInput" class="input-field" placeholder="Enter your name..." maxlength="16" />
+    </div>
+
+    <!-- Action buttons -->
+    <div class="action-buttons" id="actionButtons">
+      <button class="btn btn-primary" id="createBtn">
+        <span class="btn-icon">🎯</span>
+        Create New Room
+      </button>
+      <div class="divider"><span>or</span></div>
+      <div class="join-area">
+        <input type="text" id="roomCodeInput" class="input-field code-input" placeholder="Enter Room Code" maxlength="5" />
+        <button class="btn btn-secondary" id="joinBtn">
+          <span class="btn-icon">🚀</span>
+          Join Room
+        </button>
+      </div>
+    </div>
+
+    <p class="error-msg" id="errorMsg"></p>
+
+    <div class="footer-note">
+      Share the room code with your friend — they can join from anywhere! 📱
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    const createBtn = document.getElementById('createBtn');
+    const joinBtn = document.getElementById('joinBtn');
+    const errorMsg = document.getElementById('errorMsg');
+
+    function getPlayerName() {
+      return document.getElementById('playerNameInput').value.trim() || 'Player';
+    }
+
+    createBtn.addEventListener('click', () => {
+      socket.emit('createRoom', { playerName: getPlayerName() });
+    });
+
+    joinBtn.addEventListener('click', () => {
+      const code = document.getElementById('roomCodeInput').value.trim().toUpperCase();
+      if (!code) { showError('Please enter a room code!'); return; }
+      socket.emit('joinRoom', { roomId: code, playerName: getPlayerName() });
+    });
+
+    socket.on('roomCreated', ({ roomId }) => {
+      // Mark as creator in sessionStorage so game page knows to call createRoom
+      sessionStorage.setItem('xo_creator_' + roomId, '1');
+      window.location.href = `/game/${roomId}?name=${encodeURIComponent(getPlayerName())}`;
+    });
+
+    socket.on('joinedRoom', ({ roomId }) => {
+      // Joiner — no flag needed (default)
+      sessionStorage.removeItem('xo_creator_' + roomId);
+      window.location.href = `/game/${roomId}?name=${encodeURIComponent(getPlayerName())}`;
+    });
+
+    socket.on('joinError', (msg) => showError(msg));
+
+    function showError(msg) {
+      errorMsg.textContent = msg;
+      errorMsg.style.display = 'block';
+      setTimeout(() => { errorMsg.style.display = 'none'; }, 4000);
+    }
+
+    // Allow enter key on room code input
+    document.getElementById('roomCodeInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') joinBtn.click();
+    });
+  </script>
+</body>
+</html>
