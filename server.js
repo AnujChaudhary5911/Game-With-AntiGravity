@@ -1,13 +1,12 @@
 const express = require('express');
-const http = require('http');
+const http    = require('http');
 const { Server } = require('socket.io');
-const path = require('path');
+const path    = require('path');
 
-const app = express();
+const app    = express();
 const server = http.createServer(app);
-const io = new Server(server);
-
-const PORT = process.env.PORT || 3000;
+const io     = new Server(server);
+const PORT   = process.env.PORT || 3000;
 
 // EJS setup
 app.set('view engine', 'ejs');
@@ -15,92 +14,83 @@ app.set('views', path.join(__dirname, 'views'));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ─── Game State ───────────────────────────────────────────────────────────────
-const rooms = {}; // roomId -> { players: [], board: [], currentTurn: 'X', scores: {} }
+const rooms = {};
 
-function createRoom(roomId) {
-  rooms[roomId] = {
-    players: [],       // [{id, name, symbol}]
+function newRoom() {
+  return {
+    players: [],          // [{id, name, symbol}]
     board: Array(9).fill(null),
     currentTurn: 'X',
     gameOver: false,
     scores: { X: 0, O: 0, draws: 0 },
-    winner: null,
   };
 }
 
+function generateId() {
+  return Math.random().toString(36).substring(2, 7).toUpperCase();
+}
+
 function checkWinner(board) {
-  const wins = [
-    [0,1,2],[3,4,5],[6,7,8], // rows
-    [0,3,6],[1,4,7],[2,5,8], // cols
-    [0,4,8],[2,4,6],         // diagonals
+  const lines = [
+    [0,1,2],[3,4,5],[6,7,8],
+    [0,3,6],[1,4,7],[2,5,8],
+    [0,4,8],[2,4,6],
   ];
-  for (const [a,b,c] of wins) {
+  for (const [a,b,c] of lines) {
     if (board[a] && board[a] === board[b] && board[a] === board[c]) {
       return { winner: board[a], line: [a,b,c] };
     }
   }
-  if (board.every(cell => cell !== null)) return { winner: 'draw', line: [] };
+  if (board.every(c => c !== null)) return { winner: 'draw', line: [] };
   return null;
 }
 
-function generateRoomId() {
-  return Math.random().toString(36).substring(2, 7).toUpperCase();
-}
-
 // ─── Routes ───────────────────────────────────────────────────────────────────
-app.get('/', (req, res) => {
-  res.render('index');
-});
-
-app.get('/game/:roomId', (req, res) => {
-  const roomId = req.params.roomId.toUpperCase();
-  res.render('game', { roomId });
-});
+// Single route — everything is one page, no redirect needed
+app.get('/', (req, res) => res.render('index'));
 
 // ─── Socket.io ────────────────────────────────────────────────────────────────
 io.on('connection', (socket) => {
-  console.log(`[+] Connected: ${socket.id}`);
+  console.log(`[+] ${socket.id}`);
 
-  // Create a new room
+  // ── Create Room ─────────────────────────────────────────
   socket.on('createRoom', ({ playerName }) => {
-    const roomId = generateRoomId();
-    createRoom(roomId);
+    const roomId = generateId();
+    rooms[roomId] = newRoom();
+
+    const player = { id: socket.id, name: playerName || 'Player 1', symbol: 'X' };
+    rooms[roomId].players.push(player);
+
     socket.join(roomId);
     socket.roomId = roomId;
-    socket.playerName = playerName || 'Player 1';
-
-    const player = { id: socket.id, name: socket.playerName, symbol: 'X' };
-    rooms[roomId].players.push(player);
 
     socket.emit('roomCreated', {
       roomId,
       symbol: 'X',
-      playerName: socket.playerName,
+      playerName: player.name,
     });
-    console.log(`Room ${roomId} created by ${socket.playerName}`);
+    console.log(`Room ${roomId} created by ${player.name}`);
   });
 
-  // Join existing room
+  // ── Join Room ───────────────────────────────────────────
   socket.on('joinRoom', ({ roomId, playerName }) => {
-    const id = roomId.toUpperCase();
+    const id   = (roomId || '').toUpperCase().trim();
     const room = rooms[id];
 
     if (!room) {
-      socket.emit('joinError', 'Room not found! Check the code and try again.');
+      socket.emit('joinError', '❌ Room not found! Check the code and try again.');
       return;
     }
 
-    // Check if this socket is already in the room (page refresh / reconnect)
-    const existingIdx = room.players.findIndex(p => p.id === socket.id);
-    if (existingIdx !== -1) {
-      // Already registered — just re-sync state
+    // Already in the room? (shouldn't happen in single-page, but safe guard)
+    const already = room.players.find(p => p.id === socket.id);
+    if (already) {
       socket.join(id);
       socket.roomId = id;
-      const me = room.players[existingIdx];
       socket.emit('joinedRoom', {
         roomId: id,
-        symbol: me.symbol,
-        playerName: me.name,
+        symbol: already.symbol,
+        playerName: already.name,
         opponentName: room.players.find(p => p.id !== socket.id)?.name || '',
       });
       if (room.players.length === 2) {
@@ -114,115 +104,110 @@ io.on('connection', (socket) => {
     }
 
     if (room.players.length >= 2) {
-      socket.emit('joinError', 'Room is full! Game already in progress.');
+      socket.emit('joinError', '🚫 Room is full! Ask your friend to share a new code.');
       return;
     }
 
+    const player = { id: socket.id, name: playerName || 'Player 2', symbol: 'O' };
+    room.players.push(player);
+
     socket.join(id);
     socket.roomId = id;
-    socket.playerName = playerName || 'Player 2';
-
-    const player = { id: socket.id, name: socket.playerName, symbol: 'O' };
-    room.players.push(player);
 
     socket.emit('joinedRoom', {
       roomId: id,
       symbol: 'O',
-      playerName: socket.playerName,
+      playerName: player.name,
       opponentName: room.players[0].name,
     });
 
-    // Notify Player 1 that opponent joined
-    socket.to(id).emit('opponentJoined', { opponentName: socket.playerName });
+    // Notify creator
+    socket.to(id).emit('opponentJoined', { opponentName: player.name });
 
-    // Start the game for both players
+    // Start game for both
     io.to(id).emit('gameStart', {
       board: room.board,
       currentTurn: room.currentTurn,
       players: room.players.map(p => ({ name: p.name, symbol: p.symbol })),
     });
-    console.log(`Room ${id}: ${room.players[0].name} vs ${socket.playerName}`);
+
+    console.log(`Room ${id}: ${room.players[0].name} (X) vs ${player.name} (O)`);
   });
 
-  // Player makes a move
+  // ── Make Move ────────────────────────────────────────────
   socket.on('makeMove', ({ index }) => {
     const roomId = socket.roomId;
-    const room = rooms[roomId];
+    const room   = rooms[roomId];
     if (!room || room.gameOver) return;
 
     const player = room.players.find(p => p.id === socket.id);
-    if (!player) return;
-    if (player.symbol !== room.currentTurn) return; // not your turn
-    if (room.board[index] !== null) return; // cell taken
+    if (!player || player.symbol !== room.currentTurn) return;
+    if (room.board[index] !== null) return;
 
     room.board[index] = player.symbol;
 
     const result = checkWinner(room.board);
     if (result) {
       room.gameOver = true;
-      room.winner = result.winner;
-      if (result.winner === 'draw') {
-        room.scores.draws++;
-      } else {
-        room.scores[result.winner]++;
-      }
+      if (result.winner === 'draw') room.scores.draws++;
+      else room.scores[result.winner]++;
+
       io.to(roomId).emit('gameOver', {
-        board: room.board,
-        winner: result.winner,
+        board:   room.board,
+        winner:  result.winner,
         winLine: result.line,
-        scores: room.scores,
+        scores:  room.scores,
         players: room.players.map(p => ({ name: p.name, symbol: p.symbol })),
       });
     } else {
       room.currentTurn = room.currentTurn === 'X' ? 'O' : 'X';
       io.to(roomId).emit('boardUpdate', {
-        board: room.board,
+        board:       room.board,
         currentTurn: room.currentTurn,
-        lastMove: index,
       });
     }
   });
 
-  // Rematch request
+  // ── Rematch ──────────────────────────────────────────────
   socket.on('requestRematch', () => {
     const roomId = socket.roomId;
-    const room = rooms[roomId];
+    const room   = rooms[roomId];
     if (!room) return;
 
-    // Reset board
-    room.board = Array(9).fill(null);
+    room.board       = Array(9).fill(null);
     room.currentTurn = 'X';
-    room.gameOver = false;
-    room.winner = null;
+    room.gameOver    = false;
 
     io.to(roomId).emit('rematch', {
-      board: room.board,
+      board:       room.board,
       currentTurn: room.currentTurn,
     });
   });
 
-  // Disconnect
+  // ── Disconnect ───────────────────────────────────────────
   socket.on('disconnect', () => {
     const roomId = socket.roomId;
     if (roomId && rooms[roomId]) {
-      socket.to(roomId).emit('opponentLeft', { message: 'Opponent left the game!' });
-      // Cleanup room after a delay
-      setTimeout(() => {
-        if (rooms[roomId]) {
-          const stillConnected = rooms[roomId].players.filter(
-            p => io.sockets.sockets.has(p.id)
-          );
-          if (stillConnected.length === 0) {
+      // Remove this player from the room so slot opens up
+      rooms[roomId].players = rooms[roomId].players.filter(p => p.id !== socket.id);
+
+      // Notify the other player
+      socket.to(roomId).emit('opponentLeft');
+
+      // Delete room if empty
+      if (rooms[roomId].players.length === 0) {
+        setTimeout(() => {
+          if (rooms[roomId] && rooms[roomId].players.length === 0) {
             delete rooms[roomId];
-            console.log(`Room ${roomId} deleted (empty)`);
+            console.log(`Room ${roomId} deleted`);
           }
-        }
-      }, 60000);
+        }, 30000);
+      }
     }
-    console.log(`[-] Disconnected: ${socket.id}`);
+    console.log(`[-] ${socket.id}`);
   });
 });
 
 server.listen(PORT, () => {
-  console.log(`🎮 Game server running on http://localhost:${PORT}`);
+  console.log(`🎮 XO Battle running on http://localhost:${PORT}`);
 });

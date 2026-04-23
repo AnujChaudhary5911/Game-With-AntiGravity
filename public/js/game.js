@@ -1,191 +1,268 @@
-/* ── game.js — Client-side multiplayer logic ── */
+/* ── game.js — Single-page multiplayer logic ────────────
+   No page redirects — socket stays alive the whole time!
+   ──────────────────────────────────────────────────────── */
 
-function initGame() {
+(function () {
   const socket = io();
 
-  const ROOM_ID    = window.ROOM_ID;
-  const PLAYER_NAME = window.PLAYER_NAME;
-
-  // Screens
+  // ── UI Elements ─────────────────────────────────────────
+  const screens       = document.querySelectorAll('.screen');
+  const lobbyScreen   = document.getElementById('lobbyScreen');
   const waitingScreen = document.getElementById('waitingScreen');
   const gameScreen    = document.getElementById('gameScreen');
+  const lobbyError    = document.getElementById('lobbyError');
+  const createBtn     = document.getElementById('createBtn');
+  const joinBtn       = document.getElementById('joinBtn');
+  const playerInput   = document.getElementById('playerNameInput');
+  const roomCodeInput = document.getElementById('roomCodeInput');
+  const waitRoomCode  = document.getElementById('waitRoomCode');
+  const copyBtn       = document.getElementById('copyBtn');
+  const copyHint      = document.getElementById('copyHint');
+  const backBtn       = document.getElementById('backToLobbyBtn');
+  const leaveBtn      = document.getElementById('leaveBtn');
+  const leaveFromResult = document.getElementById('leaveFromResult');
+  const headerRoomId  = document.getElementById('headerRoomId');
+  const statusDot     = document.getElementById('statusDot');
+  const statusText    = document.getElementById('statusText');
+  const nameX         = document.getElementById('nameX');
+  const nameO         = document.getElementById('nameO');
+  const numX          = document.getElementById('numX');
+  const numO          = document.getElementById('numO');
+  const numDraw       = document.getElementById('numDraw');
+  const scoreX        = document.getElementById('scoreX');
+  const scoreO        = document.getElementById('scoreO');
+  const cells         = Array.from(document.querySelectorAll('.cell'));
   const resultModal   = document.getElementById('resultModal');
+  const resultEmoji   = document.getElementById('resultEmoji');
+  const resultTitle   = document.getElementById('resultTitle');
+  const resultSub     = document.getElementById('resultSub');
+  const rematchBtn    = document.getElementById('rematchBtn');
 
-  // Status
-  const statusDot  = document.getElementById('statusDot');
-  const statusText = document.getElementById('statusText');
-
-  // Scores
-  const numX    = document.getElementById('numX');
-  const numO    = document.getElementById('numO');
-  const numDraw = document.getElementById('numDraw');
-  const nameX   = document.getElementById('nameX');
-  const nameO   = document.getElementById('nameO');
-  const scoreX  = document.getElementById('scoreX');
-  const scoreO  = document.getElementById('scoreO');
-
-  // Board cells
-  const cells = Array.from(document.querySelectorAll('.cell'));
-
-  // Result modal
-  const resultEmoji  = document.getElementById('resultEmoji');
-  const resultTitle  = document.getElementById('resultTitle');
-  const resultSub    = document.getElementById('resultSub');
-  const rematchBtn   = document.getElementById('rematchBtn');
-
-  // Copy button
-  const copyBtn  = document.getElementById('copyBtn');
-  const copyHint = document.getElementById('copyHint');
-
-  let mySymbol    = null;
-  let myName      = PLAYER_NAME;
+  // ── State ────────────────────────────────────────────────
+  let mySymbol     = null;
+  let myName       = '';
   let opponentName = 'Opponent';
-  let currentTurn = 'X';
-  let gameActive  = false;
-  let boardState  = Array(9).fill(null);
+  let currentTurn  = 'X';
+  let gameActive   = false;
+  let boardState   = Array(9).fill(null);
+  let currentRoom  = null;
 
-  // ── Copy Room Code ────────────────────────────────────
-  if (copyBtn) {
-    copyBtn.addEventListener('click', () => {
-      navigator.clipboard.writeText(ROOM_ID).then(() => {
-        copyHint.textContent = '✅ Copied!';
-        setTimeout(() => { copyHint.textContent = ''; }, 2000);
-      });
-    });
+  // ── Screen Switch ────────────────────────────────────────
+  function showScreen(name) {
+    screens.forEach(s => s.classList.remove('active'));
+    document.getElementById(name + 'Screen').classList.add('active');
   }
 
-  // ── Emit join/create based on sessionStorage flag ────
-  // The lobby sets sessionStorage before redirecting so we know
-  // whether this player is the creator (P1/X) or joiner (P2/O).
-  const isCreator = sessionStorage.getItem('xo_creator_' + ROOM_ID) === '1';
-
-  if (isCreator) {
-    // Creator: createRoom was already done from lobby socket,
-    // but socket reconnected on new page — re-create with same playerName
-    socket.emit('createRoom', { playerName: PLAYER_NAME });
-  } else {
-    // Joiner or reconnect
-    socket.emit('joinRoom', { roomId: ROOM_ID, playerName: PLAYER_NAME });
+  // ── Helpers ──────────────────────────────────────────────
+  function getPlayerName() {
+    return playerInput.value.trim() || 'Player';
+  }
+  function showError(msg) {
+    lobbyError.textContent = msg;
+    lobbyError.style.display = 'block';
+    setTimeout(() => { lobbyError.style.display = 'none'; }, 4000);
+  }
+  function setStatus(text, dotClass) {
+    statusText.textContent = text;
+    statusDot.className = 'status-dot' + (dotClass ? ' ' + dotClass : '');
+  }
+  function trunc(str, n) {
+    return str && str.length > n ? str.slice(0, n) + '…' : str;
   }
 
-  // ── Socket Events ─────────────────────────────────────
-
-  socket.on('roomCreated', ({ roomId, symbol, playerName }) => {
-    mySymbol = symbol;
-    myName   = playerName;
-    // Show waiting screen with room code
-    showScreen('waiting');
-    setStatus('Waiting for opponent...', '');
+  // ── Lobby Buttons ────────────────────────────────────────
+  createBtn.addEventListener('click', () => {
+    myName = getPlayerName();
+    socket.emit('createRoom', { playerName: myName });
   });
 
-  socket.on('joinedRoom', ({ roomId, symbol, playerName, opponentName: opp }) => {
+  joinBtn.addEventListener('click', () => {
+    const code = roomCodeInput.value.trim().toUpperCase();
+    if (!code) { showError('Please enter a room code!'); return; }
+    myName = getPlayerName();
+    socket.emit('joinRoom', { roomId: code, playerName: myName });
+  });
+
+  roomCodeInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') joinBtn.click();
+  });
+  roomCodeInput.addEventListener('input', e => {
+    e.target.value = e.target.value.toUpperCase();
+  });
+
+  // ── Copy Room Code ───────────────────────────────────────
+  copyBtn.addEventListener('click', () => {
+    if (!currentRoom) return;
+    navigator.clipboard.writeText(currentRoom).then(() => {
+      copyHint.textContent = '✅ Copied!';
+      setTimeout(() => { copyHint.textContent = ''; }, 2500);
+    });
+  });
+
+  // ── Back / Leave ─────────────────────────────────────────
+  function goToLobby() {
+    currentRoom  = null;
+    mySymbol     = null;
+    gameActive   = false;
+    boardState   = Array(9).fill(null);
+    resetBoard();
+    resultModal.classList.add('hidden');
+    showScreen('lobby');
+    roomCodeInput.value = '';
+  }
+
+  backBtn.addEventListener('click', goToLobby);
+  leaveBtn.addEventListener('click', goToLobby);
+  leaveFromResult.addEventListener('click', goToLobby);
+
+  // ── Socket Events ─────────────────────────────────────────
+
+  // P1: Room created — show waiting screen
+  socket.on('roomCreated', ({ roomId, symbol, playerName }) => {
     mySymbol    = symbol;
     myName      = playerName;
+    currentRoom = roomId;
+    waitRoomCode.textContent = roomId;
+    headerRoomId.textContent = roomId;
+    showScreen('waiting');
+  });
+
+  // P2: Joined a room
+  socket.on('joinedRoom', ({ roomId, symbol, playerName, opponentName: opp }) => {
+    mySymbol     = symbol;
+    myName       = playerName;
     opponentName = opp;
+    currentRoom  = roomId;
+    headerRoomId.textContent = roomId;
     setStatus('Connected! Game starting...', 'connected');
   });
 
+  // Error joining
   socket.on('joinError', (msg) => {
-    // Redirect back with error — room might be full or not found
-    alert(msg + '\n\nRedirecting to lobby...');
-    window.location.href = '/';
+    showError(msg);
   });
 
+  // P1 notified that opponent joined
   socket.on('opponentJoined', ({ opponentName: opp }) => {
     opponentName = opp;
-    setStatus(`${opp} joined! Starting...`, 'connected');
+    setStatus(`${trunc(opp, 12)} joined! 🎮`, 'connected');
   });
 
+  // Both players: game started
   socket.on('gameStart', ({ board, currentTurn: turn, players }) => {
     boardState  = board;
     currentTurn = turn;
     gameActive  = true;
 
-    // Set names in scoreboard
     const xPlayer = players.find(p => p.symbol === 'X');
     const oPlayer = players.find(p => p.symbol === 'O');
-    if (xPlayer) nameX.textContent = truncate(xPlayer.name, 8);
-    if (oPlayer) nameO.textContent = truncate(oPlayer.name, 8);
+    if (xPlayer) nameX.textContent = trunc(xPlayer.name, 9);
+    if (oPlayer) nameO.textContent = trunc(oPlayer.name, 9);
 
+    resetBoard();
     renderBoard(board, []);
     showScreen('game');
-    updateTurnUI(turn);
-  });
-
-  socket.on('boardUpdate', ({ board, currentTurn: turn, lastMove }) => {
-    boardState  = board;
-    currentTurn = turn;
-    renderBoard(board, [], lastMove);
     updateTurnUI(turn);
     resultModal.classList.add('hidden');
   });
 
+  // Board updated after a move
+  socket.on('boardUpdate', ({ board, currentTurn: turn }) => {
+    boardState  = board;
+    currentTurn = turn;
+    renderBoard(board, []);
+    updateTurnUI(turn);
+    resultModal.classList.add('hidden');
+  });
+
+  // Game over
   socket.on('gameOver', ({ board, winner, winLine, scores, players }) => {
     boardState = board;
     gameActive = false;
     renderBoard(board, winLine);
-
-    // Update scores
     numX.textContent    = scores.X;
     numO.textContent    = scores.O;
     numDraw.textContent = scores.draws;
-
-    // Show result
-    setTimeout(() => showResult(winner, players), 600);
+    scoreX.classList.remove('active-turn');
+    scoreO.classList.remove('active-turn');
+    setTimeout(() => showResult(winner, players), 700);
   });
 
+  // Rematch
   socket.on('rematch', ({ board, currentTurn: turn }) => {
     boardState  = board;
     currentTurn = turn;
     gameActive  = true;
+    resetBoard();
     renderBoard(board, []);
     updateTurnUI(turn);
     resultModal.classList.add('hidden');
+    rematchBtn.disabled = false;
+    rematchBtn.textContent = '🔄 Play Again';
   });
 
-  socket.on('opponentLeft', ({ message }) => {
+  // Opponent left
+  socket.on('opponentLeft', () => {
     gameActive = false;
-    setStatus('⚠️ ' + message, '');
+    setStatus('⚠️ Opponent left the game!', '');
     resultEmoji.textContent = '😢';
     resultTitle.textContent = 'Opponent Left';
-    resultSub.textContent   = message;
+    resultSub.textContent   = 'Your friend disconnected.';
     rematchBtn.style.display = 'none';
     resultModal.classList.remove('hidden');
   });
 
-  // ── Cell Click ────────────────────────────────────────
+  // ── Cell Click ────────────────────────────────────────────
   cells.forEach(cell => {
     cell.addEventListener('click', () => {
-      if (!gameActive) return;
-      if (currentTurn !== mySymbol) return;
+      if (!gameActive || currentTurn !== mySymbol) return;
       const idx = parseInt(cell.dataset.index);
       if (boardState[idx] !== null) return;
       socket.emit('makeMove', { index: idx });
     });
   });
 
-  // ── Rematch ───────────────────────────────────────────
+  // ── Rematch ───────────────────────────────────────────────
   rematchBtn.addEventListener('click', () => {
     socket.emit('requestRematch');
     rematchBtn.disabled = true;
     rematchBtn.textContent = '⏳ Waiting...';
+    rematchBtn.style.display = 'flex';
   });
 
-  // ── Helpers ───────────────────────────────────────────
-
-  function showScreen(name) {
-    if (name === 'waiting') {
-      waitingScreen.classList.remove('hidden');
-      gameScreen.classList.add('hidden');
-    } else {
-      waitingScreen.classList.add('hidden');
-      gameScreen.classList.remove('hidden');
-    }
+  // ── Board Rendering ───────────────────────────────────────
+  function resetBoard() {
+    cells.forEach(cell => {
+      cell.className = 'cell';
+      cell.disabled  = true;
+      const content  = cell.querySelector('.cell-content');
+      content.textContent = '';
+      content.classList.remove('shown');
+    });
   }
 
-  function setStatus(text, dotClass) {
-    statusText.textContent = text;
-    statusDot.className = 'status-dot' + (dotClass ? ' ' + dotClass : '');
+  function renderBoard(board, winLine = []) {
+    cells.forEach((cell, i) => {
+      const val     = board[i];
+      const content = cell.querySelector('.cell-content');
+      cell.classList.remove('x-mark', 'o-mark', 'played', 'win-cell');
+
+      if (val === 'X') {
+        cell.classList.add('x-mark', 'played');
+        content.textContent = '✕';
+        requestAnimationFrame(() => content.classList.add('shown'));
+      } else if (val === 'O') {
+        cell.classList.add('o-mark', 'played');
+        content.textContent = '◯';
+        requestAnimationFrame(() => content.classList.add('shown'));
+      } else {
+        content.textContent = '';
+        content.classList.remove('shown');
+      }
+
+      if (winLine.includes(i)) cell.classList.add('win-cell');
+      cell.disabled = true; // re-enabled by updateTurnUI
+    });
   }
 
   function updateTurnUI(turn) {
@@ -193,73 +270,34 @@ function initGame() {
     if (isMyTurn) {
       setStatus('⚡ Your turn!', 'your-turn');
     } else {
-      setStatus(`Waiting for ${opponentName}...`, 'wait-turn');
+      setStatus(`Waiting for ${trunc(opponentName, 12)}...`, 'wait-turn');
     }
     scoreX.classList.toggle('active-turn', turn === 'X');
     scoreO.classList.toggle('active-turn', turn === 'O');
 
-    // Disable/enable cells
     cells.forEach((cell, i) => {
       cell.disabled = !isMyTurn || boardState[i] !== null || !gameActive;
     });
   }
 
-  function renderBoard(board, winLine = [], lastMove = -1) {
-    cells.forEach((cell, i) => {
-      const val = board[i];
-      const content = cell.querySelector('.cell-content');
-
-      cell.className = 'cell';
-      if (val === 'X') {
-        cell.classList.add('x-mark', 'played');
-        content.textContent = '✕';
-      } else if (val === 'O') {
-        cell.classList.add('o-mark', 'played');
-        content.textContent = '◯';
-      } else {
-        content.textContent = '';
-      }
-
-      if (winLine.includes(i)) cell.classList.add('win-cell');
-
-      // Animate last placed mark
-      if (val) {
-        requestAnimationFrame(() => content.classList.add('shown'));
-      } else {
-        content.classList.remove('shown');
-      }
-
-      cell.disabled = true; // will be re-enabled by updateTurnUI
-    });
-  }
-
   function showResult(winner, players) {
-    rematchBtn.disabled = false;
-    rematchBtn.textContent = '🔄 Play Again';
+    rematchBtn.style.display = 'flex';
+    rematchBtn.disabled      = false;
+    rematchBtn.textContent   = '🔄 Play Again';
 
     if (winner === 'draw') {
       resultEmoji.textContent = '🤝';
       resultTitle.textContent = "It's a Draw!";
-      resultSub.textContent   = 'Great game! Try again?';
+      resultSub.textContent   = 'Close game! Try again?';
     } else {
-      const winnerPlayer = players.find(p => p.symbol === winner);
-      const winName = winnerPlayer ? winnerPlayer.name : winner;
-      const isMe = winner === mySymbol;
+      const wp    = players.find(p => p.symbol === winner);
+      const wName = wp ? wp.name : winner;
+      const isMe  = winner === mySymbol;
       resultEmoji.textContent = isMe ? '🏆' : '💀';
-      resultTitle.textContent = isMe ? 'You Win!' : `${truncate(winName, 12)} Wins!`;
-      resultSub.textContent   = isMe ? 'Legendary move! 🔥' : 'Better luck next time!';
+      resultTitle.textContent = isMe ? 'You Win! 🔥' : `${trunc(wName, 14)} Wins!`;
+      resultSub.textContent   = isMe ? 'Legendary! 🎯' : 'Better luck next time!';
     }
-
     resultModal.classList.remove('hidden');
   }
 
-  function truncate(str, n) {
-    return str.length > n ? str.slice(0, n) + '…' : str;
-  }
-
-  // ── Handle the re-join flow ───────────────────────────
-  // The lobby handles createRoom/joinRoom → redirects to /game/:id
-  // On the game page, we emit joinRoom again. The server handles
-  // the case where room already exists and player is new (second player)
-  // or redirects creator back.
-}
+})();

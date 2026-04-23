@@ -8,97 +8,131 @@
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/style.css" />
 </head>
-<body class="lobby-page">
+<body>
 
-  <!-- Floating background orbs -->
+  <!-- Background orbs -->
   <div class="orb orb-1"></div>
   <div class="orb orb-2"></div>
   <div class="orb orb-3"></div>
 
-  <div class="lobby-container">
-    <div class="logo-area">
-      <div class="logo-icon">
-        <span class="x-sym">✕</span>
-        <span class="o-sym">◯</span>
+  <!-- ═══════════════ LOBBY SCREEN ═══════════════ -->
+  <div class="screen active" id="lobbyScreen">
+    <div class="lobby-container">
+      <div class="logo-area">
+        <div class="logo-icon">
+          <span class="x-sym">✕</span>
+          <span class="o-sym">◯</span>
+        </div>
+        <h1 class="game-title">XO Battle</h1>
+        <p class="game-subtitle">Multiplayer Tic Tac Toe — Play with a friend!</p>
       </div>
-      <h1 class="game-title">XO Battle</h1>
-      <p class="game-subtitle">Multiplayer Tic Tac Toe — Play with a friend!</p>
-    </div>
 
-    <!-- Name input -->
-    <div class="card" id="nameCard">
-      <label class="input-label">Your Name</label>
-      <input type="text" id="playerNameInput" class="input-field" placeholder="Enter your name..." maxlength="16" />
-    </div>
+      <div class="card">
+        <label class="input-label">Your Name</label>
+        <input type="text" id="playerNameInput" class="input-field" placeholder="Enter your name..." maxlength="16" />
+      </div>
 
-    <!-- Action buttons -->
-    <div class="action-buttons" id="actionButtons">
-      <button class="btn btn-primary" id="createBtn">
-        <span class="btn-icon">🎯</span>
-        Create New Room
-      </button>
-      <div class="divider"><span>or</span></div>
-      <div class="join-area">
-        <input type="text" id="roomCodeInput" class="input-field code-input" placeholder="Enter Room Code" maxlength="5" />
-        <button class="btn btn-secondary" id="joinBtn">
-          <span class="btn-icon">🚀</span>
-          Join Room
+      <div class="action-buttons">
+        <button class="btn btn-primary" id="createBtn">
+          <span class="btn-icon">🎯</span> Create New Room
         </button>
+        <div class="divider"><span>or</span></div>
+        <div class="join-area">
+          <input type="text" id="roomCodeInput" class="input-field code-input" placeholder="ENTER CODE" maxlength="5" />
+          <button class="btn btn-secondary" id="joinBtn">
+            <span class="btn-icon">🚀</span> Join Room
+          </button>
+        </div>
+      </div>
+
+      <p class="error-msg" id="lobbyError"></p>
+      <div class="footer-note">Share the room code with your friend — they can join from anywhere! 📱</div>
+    </div>
+  </div>
+
+  <!-- ═══════════════ WAITING SCREEN ═══════════════ -->
+  <div class="screen" id="waitingScreen">
+    <div class="lobby-container">
+      <div class="waiting-card">
+        <div class="pulse-ring"></div>
+        <div class="wait-icon">⏳</div>
+        <h2>Waiting for opponent...</h2>
+        <p class="wait-sub">Share this code with your friend</p>
+        <div class="room-code-display">
+          <span id="waitRoomCode">----</span>
+          <button class="copy-btn" id="copyBtn" title="Copy code">📋</button>
+        </div>
+        <p class="copy-hint" id="copyHint"></p>
+        <button class="btn btn-ghost mt-1" id="backToLobbyBtn">← Back to Lobby</button>
       </div>
     </div>
+  </div>
 
-    <p class="error-msg" id="errorMsg"></p>
+  <!-- ═══════════════ GAME SCREEN ═══════════════ -->
+  <div class="screen" id="gameScreen">
+    <div class="game-wrapper">
 
-    <div class="footer-note">
-      Share the room code with your friend — they can join from anywhere! 📱
+      <!-- Header -->
+      <div class="game-header">
+        <div class="room-badge">Room: <strong id="headerRoomId">----</strong></div>
+        <button class="btn btn-ghost-sm" id="leaveBtn">✕ Leave</button>
+      </div>
+
+      <!-- Scoreboard -->
+      <div class="scoreboard">
+        <div class="score-card" id="scoreX">
+          <div class="score-name" id="nameX">Player X</div>
+          <div class="score-sym x-color">✕</div>
+          <div class="score-num" id="numX">0</div>
+        </div>
+        <div class="score-card draw-card">
+          <div class="score-name">Draw</div>
+          <div class="score-sym draw-color">—</div>
+          <div class="score-num" id="numDraw">0</div>
+        </div>
+        <div class="score-card" id="scoreO">
+          <div class="score-name" id="nameO">Player O</div>
+          <div class="score-sym o-color">◯</div>
+          <div class="score-num" id="numO">0</div>
+        </div>
+      </div>
+
+      <!-- Status Bar -->
+      <div class="status-bar" id="statusBar">
+        <div class="status-dot" id="statusDot"></div>
+        <span id="statusText">Starting...</span>
+      </div>
+
+      <!-- Board -->
+      <div class="board-container">
+        <div class="board" id="board">
+          <button class="cell" data-index="0"><span class="cell-content"></span></button>
+          <button class="cell" data-index="1"><span class="cell-content"></span></button>
+          <button class="cell" data-index="2"><span class="cell-content"></span></button>
+          <button class="cell" data-index="3"><span class="cell-content"></span></button>
+          <button class="cell" data-index="4"><span class="cell-content"></span></button>
+          <button class="cell" data-index="5"><span class="cell-content"></span></button>
+          <button class="cell" data-index="6"><span class="cell-content"></span></button>
+          <button class="cell" data-index="7"><span class="cell-content"></span></button>
+          <button class="cell" data-index="8"><span class="cell-content"></span></button>
+        </div>
+
+        <!-- Result Modal (inside board area) -->
+        <div class="result-modal hidden" id="resultModal">
+          <div class="result-content">
+            <div class="result-emoji" id="resultEmoji"></div>
+            <h2 class="result-title" id="resultTitle"></h2>
+            <p class="result-sub" id="resultSub"></p>
+            <button class="btn btn-primary" id="rematchBtn">🔄 Play Again</button>
+            <button class="btn btn-ghost mt-05" id="leaveFromResult">← Lobby</button>
+          </div>
+        </div>
+      </div>
+
     </div>
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script>
-    const socket = io();
-    const createBtn = document.getElementById('createBtn');
-    const joinBtn = document.getElementById('joinBtn');
-    const errorMsg = document.getElementById('errorMsg');
-
-    function getPlayerName() {
-      return document.getElementById('playerNameInput').value.trim() || 'Player';
-    }
-
-    createBtn.addEventListener('click', () => {
-      socket.emit('createRoom', { playerName: getPlayerName() });
-    });
-
-    joinBtn.addEventListener('click', () => {
-      const code = document.getElementById('roomCodeInput').value.trim().toUpperCase();
-      if (!code) { showError('Please enter a room code!'); return; }
-      socket.emit('joinRoom', { roomId: code, playerName: getPlayerName() });
-    });
-
-    socket.on('roomCreated', ({ roomId }) => {
-      // Mark as creator in sessionStorage so game page knows to call createRoom
-      sessionStorage.setItem('xo_creator_' + roomId, '1');
-      window.location.href = `/game/${roomId}?name=${encodeURIComponent(getPlayerName())}`;
-    });
-
-    socket.on('joinedRoom', ({ roomId }) => {
-      // Joiner — no flag needed (default)
-      sessionStorage.removeItem('xo_creator_' + roomId);
-      window.location.href = `/game/${roomId}?name=${encodeURIComponent(getPlayerName())}`;
-    });
-
-    socket.on('joinError', (msg) => showError(msg));
-
-    function showError(msg) {
-      errorMsg.textContent = msg;
-      errorMsg.style.display = 'block';
-      setTimeout(() => { errorMsg.style.display = 'none'; }, 4000);
-    }
-
-    // Allow enter key on room code input
-    document.getElementById('roomCodeInput').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') joinBtn.click();
-    });
-  </script>
+  <script src="/js/game.js"></script>
 </body>
 </html>
